@@ -1,0 +1,112 @@
+[
+  {
+    "code": "repas",
+    "label": "Repas / restauration",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services",
+    "alert_review": true
+  },
+  {
+    "code": "alimentation",
+    "label": "Alimentation / fournitures de bouche",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "goods"
+  },
+  {
+    "code": "materiel",
+    "label": "Matériel et petit équipement (< 500 € HT)",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "goods"
+  },
+  {
+    "code": "immobilisation",
+    "label": "Immobilisation",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "goods",
+    "is_asset_hint": true
+  },
+  {
+    "code": "fournitures",
+    "label": "Fournitures de bureau",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "goods"
+  },
+  {
+    "code": "saas",
+    "label": "Logiciels / abonnements SaaS",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "telecom",
+    "label": "Télécom / internet",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "carburant",
+    "label": "Carburant",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 800,
+    "goods_or_services": "goods",
+    "alert_review": true
+  },
+  {
+    "code": "deplacements",
+    "label": "Déplacements / transport / hébergement",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services",
+    "alert_review": true
+  },
+  {
+    "code": "loyer",
+    "label": "Loyer / charges locatives",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "honoraires",
+    "label": "Honoraires / sous-traitance",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "frais_bancaires",
+    "label": "Frais bancaires",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 0,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "cadeaux",
+    "label": "Cadeaux clients",
+    "default_direction": "charge",
+    "default_deduction_coef_milli": 0,
+    "goods_or_services": "goods",
+    "alert_review": true
+  },
+  {
+    "code": "ventes_prestations",
+    "label": "Prestations vendues",
+    "default_direction": "produit",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "services"
+  },
+  {
+    "code": "ventes_marchandises",
+    "label": "Ventes de marchandises",
+    "default_direction": "produit",
+    "default_deduction_coef_milli": 1000,
+    "goods_or_services": "goods"
+  }
+]

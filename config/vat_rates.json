@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "currency": "EUR",
+  "metropolitan": [
+    { "rate_bp": 2000, "label": "20 %", "code": "standard" },
+    { "rate_bp": 1000, "label": "10 %", "code": "intermediaire" },
+    { "rate_bp": 550, "label": "5,5 %", "code": "reduit" },
+    { "rate_bp": 210, "label": "2,1 %", "code": "super_reduit" },
+    { "rate_bp": 0, "label": "0 % / exonéré", "code": "exonere" }
+  ],
+  "dom": [
+    { "rate_bp": 850, "label": "8,5 % (DOM)", "code": "dom_standard" },
+    { "rate_bp": 210, "label": "2,1 % (DOM)", "code": "dom_reduit" },
+    { "rate_bp": 125, "label": "1,25 % (DOM)", "code": "dom_super_reduit" },
+    { "rate_bp": 0, "label": "0 % / exonéré", "code": "exonere" }
+  ],
+  "active_zone": "metropolitan",
+  "consistency_tolerance_cents": 1
+}
