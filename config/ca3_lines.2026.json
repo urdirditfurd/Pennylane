@@ -1,0 +1,87 @@
+{
+  "form": "CA3",
+  "year": 2026,
+  "disclaimer": "Outil d'aide à la préparation. Vérifier avec la notice officielle du formulaire en vigueur ou avec votre expert-comptable.",
+  "lines": [
+    {
+      "code": "A1",
+      "form_line": "08",
+      "label": "Taux normal 20 % — base HT",
+      "kind": "collected_base",
+      "rate_bp": 2000
+    },
+    {
+      "code": "A2",
+      "form_line": "09",
+      "label": "Taux normal 20 % — taxe due",
+      "kind": "collected_tax",
+      "rate_bp": 2000
+    },
+    {
+      "code": "B1",
+      "form_line": "9B",
+      "label": "Taux intermédiaire 10 % — base HT",
+      "kind": "collected_base",
+      "rate_bp": 1000
+    },
+    {
+      "code": "B2",
+      "form_line": "9C",
+      "label": "Taux intermédiaire 10 % — taxe due",
+      "kind": "collected_tax",
+      "rate_bp": 1000
+    },
+    {
+      "code": "C1",
+      "form_line": "10",
+      "label": "Taux réduit 5,5 % — base HT",
+      "kind": "collected_base",
+      "rate_bp": 550
+    },
+    {
+      "code": "C2",
+      "form_line": "11",
+      "label": "Taux réduit 5,5 % — taxe due",
+      "kind": "collected_tax",
+      "rate_bp": 550
+    },
+    {
+      "code": "D1",
+      "form_line": "13",
+      "label": "Taux 2,1 % — base HT",
+      "kind": "collected_base",
+      "rate_bp": 210
+    },
+    {
+      "code": "D2",
+      "form_line": "14",
+      "label": "Taux 2,1 % — taxe due",
+      "kind": "collected_tax",
+      "rate_bp": 210
+    },
+    {
+      "code": "IMMO",
+      "form_line": "19",
+      "label": "TVA déductible sur immobilisations",
+      "kind": "deductible_assets"
+    },
+    {
+      "code": "OTHER",
+      "form_line": "20",
+      "label": "TVA déductible sur autres biens et services",
+      "kind": "deductible_other"
+    },
+    {
+      "code": "CREDIT",
+      "form_line": "21",
+      "label": "Report de crédit de la période précédente",
+      "kind": "carried_credit"
+    },
+    {
+      "code": "NET",
+      "form_line": "28/27",
+      "label": "TVA nette à payer / crédit de TVA",
+      "kind": "net"
+    }
+  ]
+}
