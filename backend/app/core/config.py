@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     session_cookie_name: str = "tva_session"
     session_max_age_seconds: int = 60 * 60 * 24 * 14
+    # None = dérivé de APP_BASE_URL (https) ou APP_ENV=production
+    session_cookie_secure: bool | None = None
     critical_fields: tuple[str, ...] = (
         "invoice_date",
         "total_ttc_cents",
@@ -49,6 +51,22 @@ class Settings(BaseSettings):
     @property
     def has_anthropic_key(self) -> bool:
         return bool(self.anthropic_api_key.strip())
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        if self.app_env == "production":
+            return True
+        return self.app_base_url.lower().startswith("https://")
+
+    @property
+    def is_local_dev(self) -> bool:
+        """Dev local uniquement : APP_ENV=development et URL localhost/127.0.0.1."""
+        if self.app_env == "production":
+            return False
+        host = self.app_base_url.lower()
+        return "localhost" in host or "127.0.0.1" in host
 
 
 @lru_cache

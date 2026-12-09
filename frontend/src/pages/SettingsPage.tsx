@@ -12,6 +12,10 @@ export default function SettingsPage() {
   const m = t();
   const [settings, setSettings] = useState<VatSettings | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
 
   useEffect(() => {
     api.getVatSettings().then(setSettings);
@@ -30,6 +34,29 @@ export default function SettingsPage() {
     });
     setSettings(updated);
     setMessage("Paramètres enregistrés");
+  }
+
+  async function changePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordMessage(null);
+    if (newPassword !== confirmPassword) {
+      setPasswordMessage("La confirmation ne correspond pas");
+      return;
+    }
+    if (newPassword.length < 12) {
+      setPasswordMessage("Au moins 12 caractères");
+      return;
+    }
+    try {
+      const res = await api.changePassword(currentPassword, newPassword);
+      setPasswordMessage(res.message);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      window.location.href = "/login";
+    } catch (err) {
+      setPasswordMessage(err instanceof Error ? err.message : "Échec");
+    }
   }
 
   if (!settings) return <p className="muted">Chargement…</p>;
@@ -113,6 +140,46 @@ export default function SettingsPage() {
         {message && <p className="muted">{message}</p>}
         <button className="btn btn-primary" type="submit">
           Enregistrer
+        </button>
+      </form>
+
+      <h3 style={{ marginTop: 32 }}>{m.settings.password}</h3>
+      <form className="form-grid" style={{ marginTop: 12 }} onSubmit={changePassword}>
+        <label>
+          {m.settings.currentPassword}
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          {m.settings.newPassword}
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            minLength={12}
+            required
+          />
+        </label>
+        <label>
+          {m.settings.confirmPassword}
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            minLength={12}
+            required
+          />
+        </label>
+        {passwordMessage && <p className="muted">{passwordMessage}</p>}
+        <button className="btn btn-primary" type="submit">
+          {m.settings.changePassword}
         </button>
       </form>
     </section>

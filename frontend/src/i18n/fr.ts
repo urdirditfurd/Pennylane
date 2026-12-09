@@ -49,6 +49,11 @@ export const fr = {
     threshold: "Seuil de confiance",
     asset: "Seuil immobilisation (centimes)",
     manualOnly: "Validation manuelle obligatoire",
+    password: "Mot de passe",
+    currentPassword: "Mot de passe actuel",
+    newPassword: "Nouveau mot de passe",
+    confirmPassword: "Confirmer",
+    changePassword: "Changer le mot de passe",
   },
 } as const;
 

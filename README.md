@@ -15,7 +15,8 @@ Application web légère auto-hébergée pour centraliser factures/tickets, extr
 
 ```bash
 cp .env.example .env
-# Éditer APP_SECRET_KEY, mots de passe, CADDY_DOMAIN, ANTHROPIC_API_KEY (optionnel)
+# Remplacer APP_SECRET_KEY, BOOTSTRAP_*, CADDY_DOMAIN (obligatoire hors localhost)
+# Optionnel : ANTHROPIC_API_KEY
 
 docker compose build
 docker compose up -d
@@ -27,13 +28,14 @@ docker compose exec api python scripts/seed.py
 Services : `postgres`, `redis`, `api`, `worker`, `web` (Caddy + PWA).  
 Sans Caddy (NGINX/Traefik déjà en place) : `docker compose up -d postgres redis api worker` puis [`docs/proxy.md`](docs/proxy.md).
 
+Connexion — définie dans `.env`, **jamais préremplie dans l’UI** :
 
-Connexion locale (développement) — définie dans `.env`, **jamais préremplie dans l’UI** :
+- e-mail : `BOOTSTRAP_EMAIL`
+- mot de passe : `BOOTSTRAP_PASSWORD`
 
-- e-mail : `BOOTSTRAP_EMAIL` (ex. `demo@example.com`)
-- mot de passe : `BOOTSTRAP_PASSWORD` (ex. `DemoPass!12345`)
+**Sécurité (Compose / HTTPS) :** dès que `APP_BASE_URL` est en `https://` (comme dans `.env.example`) ou `APP_ENV=production`, les secrets d’exemple sont **refusés au démarrage**. Changez `APP_SECRET_KEY` (≥ 24 car.) et `BOOTSTRAP_PASSWORD` (≥ 12 car.) avant `up`. Le cookie de session est `Secure` dès que l’URL est HTTPS (indépendamment de `APP_ENV`). Changez le mot de passe dans Paramètres après la première connexion ; activez la 2FA. Login limité (10 essais / 15 min).
 
-**Production :** avant d’exposer les ports 80/443, changez `APP_SECRET_KEY`, `BOOTSTRAP_EMAIL` et `BOOTSTRAP_PASSWORD` (mots de passe d’exemple refusés si `APP_ENV=production`). Activez la 2FA après la première connexion. Le login est limité en débit (10 essais / 15 min).
+**Dev local sans Compose :** `APP_BASE_URL=http://localhost:8000` autorise un mot de passe de démo.
 
 Sans `ANTHROPIC_API_KEY`, l’extraction utilise le provider mock (seed / démo).
 

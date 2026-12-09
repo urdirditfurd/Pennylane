@@ -7,8 +7,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.security import hash_password
+from app.core.config import Settings, get_settings
+from app.core.security import hash_password, verify_password
 from app.models.entities import (
     Direction,
     GoodsOrServices,
@@ -35,38 +35,82 @@ def _config_file(name: str) -> Path:
     raise FileNotFoundError(name)
 
 
-_INSECURE_PASSWORDS = frozenset(
+INSECURE_PASSWORDS = frozenset(
     {
         "DemoPass!12345",
         "ChangeMeStrong!123",
         "changeme",
         "password",
         "Password1!",
+        "REPLACE_WITH_STRONG_PASSWORD",
+    }
+)
+
+INSECURE_SECRET_KEYS = frozenset(
+    {
+        "change-me-to-a-long-random-string",
+        "dev-secret-change-me",
+        "dev-secret-change-me-before-production-use",
+        "REPLACE_WITH_LONG_RANDOM_STRING",
     }
 )
 
 
+def assert_deploy_secrets(settings: Settings) -> None:
+    """Refuse secrets d'exemple hors développement local (localhost)."""
+    if settings.is_local_dev:
+        return
+    if settings.bootstrap_password in INSECURE_PASSWORDS:
+        raise RuntimeError(
+            "BOOTSTRAP_PASSWORD trop faible / valeur d'exemple interdite hors "
+            "développement local. Définissez un mot de passe fort unique avant "
+            "le premier démarrage (APP_BASE_URL https ou APP_ENV=production)."
+        )
+    if len(settings.bootstrap_password) < 12:
+        raise RuntimeError(
+            "BOOTSTRAP_PASSWORD doit faire au moins 12 caractères hors "
+            "développement local."
+        )
+    if settings.app_secret_key in INSECURE_SECRET_KEYS:
+        raise RuntimeError(
+            "APP_SECRET_KEY doit être changé avant un déploiement exposé "
+            "(valeur d'exemple détectée)."
+        )
+    if len(settings.app_secret_key) < 24:
+        raise RuntimeError(
+            "APP_SECRET_KEY trop court (minimum 24 caractères) hors "
+            "développement local."
+        )
+
+
+async def _assert_no_example_owner_password(
+    db: AsyncSession, settings: Settings
+) -> None:
+    """Si l'instance n'est plus en local-dev, refuse un owner encore sur mot de passe d'exemple."""
+    if settings.is_local_dev:
+        return
+    owners = (
+        await db.execute(select(User).where(User.role == "owner"))
+    ).scalars().all()
+    for owner in owners:
+        for bad in INSECURE_PASSWORDS:
+            if verify_password(bad, owner.password_hash):
+                raise RuntimeError(
+                    "Le compte owner utilise encore un mot de passe d'exemple. "
+                    "Changez-le via Paramètres → Mot de passe (ou recréez "
+                    "l'instance) avant d'exposer le service."
+                )
+
+
 async def ensure_bootstrap(db: AsyncSession) -> Organization:
     settings = get_settings()
+    assert_deploy_secrets(settings)
+
     existing = (await db.execute(select(Organization).limit(1))).scalar_one_or_none()
     if existing:
+        await _assert_no_example_owner_password(db, settings)
         await _ensure_natures(db, existing.id)
         return existing
-
-    if settings.app_env == "production":
-        if settings.bootstrap_password in _INSECURE_PASSWORDS:
-            raise RuntimeError(
-                "BOOTSTRAP_PASSWORD trop faible / valeur d'exemple interdite "
-                "en production. Définissez un mot de passe fort unique avant "
-                "le premier démarrage."
-            )
-        if settings.app_secret_key in {
-            "change-me-to-a-long-random-string",
-            "dev-secret-change-me",
-        }:
-            raise RuntimeError(
-                "APP_SECRET_KEY doit être changé avant un déploiement production."
-            )
 
     org = Organization(name="Mon entreprise")
     db.add(org)

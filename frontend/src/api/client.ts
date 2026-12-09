@@ -102,6 +102,11 @@ export const api = {
     }),
   logout: () => request<{ message: string }>("/auth/logout", { method: "POST" }),
   me: () => request<User>("/auth/me"),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ message: string }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
   listInvoices: (params?: Record<string, string>) => {
     const q = params ? `?${new URLSearchParams(params)}` : "";
     return request<{ items: Invoice[]; totals: Record<string, number>; count: number }>(

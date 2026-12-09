@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -17,6 +17,7 @@ from app.core.rate_limit import (
 )
 from app.core.security import (
     generate_totp_secret,
+    hash_password,
     hash_token,
     new_session_token,
     session_expiry,
@@ -26,6 +27,7 @@ from app.core.security import (
 )
 from app.models.entities import Session, User
 from app.schemas.api import (
+    ChangePasswordRequest,
     LoginRequest,
     MessageOut,
     TotpEnableRequest,
@@ -33,8 +35,33 @@ from app.schemas.api import (
     UserOut,
 )
 from app.services.audit import write_audit
+from app.services.bootstrap import INSECURE_PASSWORDS
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        max_age=settings.session_max_age_seconds,
+        path="/",
+    )
+
+
+def _clear_session_cookie(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(
+        settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+    )
 
 
 def _user_out(user: User) -> UserOut:
@@ -54,7 +81,6 @@ async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
-    settings = get_settings()
     client = request.client.host if request.client else "unknown"
     rate_key = f"{client}:{body.email.lower()}"
     try:
@@ -99,15 +125,7 @@ async def login(
     )
     await db.commit()
 
-    response.set_cookie(
-        key=settings.session_cookie_name,
-        value=token,
-        httponly=True,
-        secure=settings.app_env == "production",
-        samesite="lax",
-        max_age=settings.session_max_age_seconds,
-        path="/",
-    )
+    _set_session_cookie(response, token)
     return _user_out(user)
 
 
@@ -117,7 +135,6 @@ async def logout(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> MessageOut:
-    settings = get_settings()
     result = await db.execute(
         select(Session).where(
             Session.user_id == user.id, Session.revoked_at.is_(None)
@@ -126,8 +143,47 @@ async def logout(
     for sess in result.scalars().all():
         sess.revoked_at = datetime.now(UTC)
     await db.commit()
-    response.delete_cookie(settings.session_cookie_name, path="/")
+    _clear_session_cookie(response)
     return MessageOut(message="Déconnecté")
+
+
+@router.post("/change-password", response_model=MessageOut)
+async def change_password(
+    body: ChangePasswordRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> MessageOut:
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Mot de passe actuel incorrect")
+    if body.new_password in INSECURE_PASSWORDS:
+        raise HTTPException(
+            status_code=400,
+            detail="Choisissez un mot de passe qui n'est pas une valeur d'exemple",
+        )
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status_code=400, detail="Le nouveau mot de passe doit être différent"
+        )
+    user.password_hash = hash_password(body.new_password)
+    sessions = await db.execute(
+        select(Session).where(
+            Session.user_id == user.id, Session.revoked_at.is_(None)
+        )
+    )
+    for sess in sessions.scalars().all():
+        sess.revoked_at = datetime.now(UTC)
+    await write_audit(
+        db,
+        organization_id=user.organization_id,
+        actor_id=user.id,
+        entity="user",
+        entity_id=str(user.id),
+        action="password_changed",
+    )
+    await db.commit()
+    _clear_session_cookie(response)
+    return MessageOut(message="Mot de passe modifié — reconnectez-vous")
 
 
 @router.get("/me", response_model=UserOut)
