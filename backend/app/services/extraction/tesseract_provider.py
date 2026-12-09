@@ -27,10 +27,12 @@ class TesseractExtractionProvider(ExtractionProvider):
         )
         text = Path(str(txt_path) + ".txt").read_text(encoding="utf-8", errors="ignore")
 
-        amounts = [
-            int(float(m.replace(",", ".")) * 100)
-            for m in re.findall(r"(\d+[.,]\d{2})\s*€?", text)
-        ]
+        amounts: list[int] = []
+        for m in re.findall(r"(\d+[.,]\d{2})\s*€?", text):
+            # Conversion en centimes sans float (évite 10.10 → 1009)
+            normalized = m.replace(",", ".")
+            euros, cents = normalized.split(".")
+            amounts.append(int(euros) * 100 + int(cents))
         ttc = max(amounts) if amounts else 0
         # Hypothèse basique 20 %
         ht = (ttc * 10000) // 12000 if ttc else 0

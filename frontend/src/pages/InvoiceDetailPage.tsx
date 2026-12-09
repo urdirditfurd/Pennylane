@@ -3,6 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { api, euros, rateLabel, type Invoice, type Nature } from "../api/client";
 import { t } from "../i18n/fr";
 
+function isPdf(inv: Invoice): boolean {
+  const name = (inv.document_filename || "").toLowerCase();
+  return name.endsWith(".pdf");
+}
+
 export default function InvoiceDetailPage() {
   const { id } = useParams();
   const m = t();
@@ -25,32 +30,35 @@ export default function InvoiceDetailPage() {
     return <p className="muted">{error || "Chargement…"}</p>;
   }
 
+  async function persistEdits(): Promise<Invoice> {
+    if (!inv) throw new Error("Facture absente");
+    return api.updateInvoice(inv.id, {
+      direction: inv.direction,
+      goods_or_services: inv.goods_or_services,
+      third_party_name: inv.third_party_name,
+      nature_id: inv.nature_id,
+      invoice_number: inv.invoice_number,
+      invoice_date: inv.invoice_date,
+      payment_date: inv.payment_date,
+      payment_method: inv.payment_method,
+      deduction_coef_milli: inv.deduction_coef_milli,
+      autoliquidation: inv.autoliquidation,
+      is_immobilisation: inv.is_immobilisation,
+      vat_lines: inv.vat_lines.map((l) => ({
+        rate_bp: l.rate_bp,
+        base_ht_cents: l.base_ht_cents,
+        vat_cents: l.vat_cents,
+      })),
+      notes: inv.notes,
+    });
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!inv) return;
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.updateInvoice(inv.id, {
-        direction: inv.direction,
-        goods_or_services: inv.goods_or_services,
-        third_party_name: inv.third_party_name,
-        nature_id: inv.nature_id,
-        invoice_number: inv.invoice_number,
-        invoice_date: inv.invoice_date,
-        payment_date: inv.payment_date,
-        payment_method: inv.payment_method,
-        deduction_coef_milli: inv.deduction_coef_milli,
-        autoliquidation: inv.autoliquidation,
-        is_immobilisation: inv.is_immobilisation,
-        vat_lines: inv.vat_lines.map((l) => ({
-          rate_bp: l.rate_bp,
-          base_ht_cents: l.base_ht_cents,
-          vat_cents: l.vat_cents,
-        })),
-        notes: inv.notes,
-      });
-      setInv(updated);
+      setInv(await persistEdits());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur");
     } finally {
@@ -62,7 +70,10 @@ export default function InvoiceDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.validateInvoice(inv.id);
+      // Toujours enregistrer le formulaire avant de valider
+      const saved = await persistEdits();
+      setInv(saved);
+      const updated = await api.validateInvoice(saved.id);
       setInv(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur");
@@ -70,6 +81,10 @@ export default function InvoiceDetailPage() {
       setBusy(false);
     }
   }
+
+  const fileUrl = inv.document_id
+    ? `/api/documents/${inv.document_id}/file`
+    : null;
 
   return (
     <section>
@@ -85,14 +100,18 @@ export default function InvoiceDetailPage() {
 
       <div className="split" style={{ marginTop: 16 }}>
         <div className="preview-pane">
-          {inv.document_id ? (
-            <img
-              src={`/api/documents/${inv.document_id}/file`}
-              alt="Pièce"
-              onError={(e) => {
-                (e.target as HTMLImageElement).style.display = "none";
-              }}
-            />
+          {fileUrl ? (
+            isPdf(inv) ? (
+              <embed
+                src={fileUrl}
+                type="application/pdf"
+                width="100%"
+                height="100%"
+                style={{ minHeight: "70vh", border: 0 }}
+              />
+            ) : (
+              <img src={fileUrl} alt="Pièce" />
+            )
           ) : (
             <span>Pas de fichier (saisie manuelle / seed)</span>
           )}
@@ -163,7 +182,17 @@ export default function InvoiceDetailPage() {
             {m.invoice.nature}
             <select
               value={inv.nature_id || ""}
-              onChange={(e) => setInv({ ...inv, nature_id: e.target.value || null })}
+              onChange={(e) => {
+                const natureId = e.target.value || null;
+                const nature = natures.find((n) => n.id === natureId);
+                setInv({
+                  ...inv,
+                  nature_id: natureId,
+                  deduction_coef_milli: nature
+                    ? nature.default_deduction_coef_milli
+                    : inv.deduction_coef_milli,
+                });
+              }}
             >
               <option value="">—</option>
               {natures.map((n) => (

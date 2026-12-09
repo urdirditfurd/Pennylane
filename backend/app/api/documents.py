@@ -66,6 +66,7 @@ async def upload_documents(
 
     src = DocumentSource.photo if source == "photo" else DocumentSource.upload
     outs: list[DocumentOut] = []
+    pending_jobs: list[tuple[str, str, str]] = []
 
     for upload in files:
         filename = upload.filename or "fichier"
@@ -122,9 +123,14 @@ async def upload_documents(
             after={"filename": filename, "sha256": digest},
         )
         outs.append(_doc_out(doc, invoice.id))
-        await enqueue_extraction(str(doc.id), str(invoice.id), str(user.organization_id))
+        pending_jobs.append(
+            (str(doc.id), str(invoice.id), str(user.organization_id))
+        )
 
+    # Commit avant d'enfiler : le worker ouvre une autre session
     await db.commit()
+    for document_id, invoice_id, organization_id in pending_jobs:
+        await enqueue_extraction(document_id, invoice_id, organization_id)
     return UploadResponse(
         documents=outs,
         message=f"{len(outs)} fichier(s) importé(s) — extraction en cours",

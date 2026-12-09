@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tesseract-ocr tesseract-ocr-fra libmagic1 \
+    tesseract-ocr tesseract-ocr-fra libmagic1 libheif1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

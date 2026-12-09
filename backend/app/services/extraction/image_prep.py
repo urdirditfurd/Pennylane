@@ -3,27 +3,56 @@
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 MAX_EDGE_PX = 1600
 JPEG_QUALITY = 82
 
 
+def _register_heif() -> None:
+    try:
+        from pillow_heif import register_heif_opener
+
+        register_heif_opener()
+    except ImportError:
+        logger.warning("pillow-heif non installé — conversion HEIC indisponible")
+
+
+_register_heif()
+
+
 def prepare_image_for_vision(source: Path, dest: Path | None = None) -> tuple[Path, int]:
     """
     Retourne (chemin_fichier_prep, taille_octets).
-    PDF / non-image : retourne le fichier original inchangé.
+    PDF : fichier original. Images (y compris HEIC) : JPEG compressé.
     """
     suffix = source.suffix.lower()
-    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff"}:
+    if suffix == ".pdf":
+        size = source.stat().st_size
+        return source, size
+
+    if suffix not in {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".heic",
+        ".heif",
+        ".tif",
+        ".tiff",
+    }:
         size = source.stat().st_size
         return source, size
 
     try:
         img = Image.open(source)
-    except OSError:
+    except OSError as exc:
+        logger.warning("Impossible d'ouvrir %s : %s", source, exc)
         size = source.stat().st_size
         return source, size
 

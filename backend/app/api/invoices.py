@@ -16,6 +16,7 @@ from app.models.entities import (
     Invoice,
     InvoiceStatus,
     InvoiceVatLine,
+    Nature,
     User,
 )
 from app.schemas.api import (
@@ -181,6 +182,15 @@ async def update_invoice(
             inv.third_party_id = tp.id
 
     vat_lines = data.pop("vat_lines", None)
+    clearable = {
+        "nature_id",
+        "invoice_number",
+        "invoice_date",
+        "payment_date",
+        "payment_method",
+        "notes",
+    }
+    nature_changed = "nature_id" in data
     for key, value in data.items():
         if key in {"direction", "goods_or_services"} and value is not None:
             setattr(
@@ -188,8 +198,19 @@ async def update_invoice(
                 key,
                 Direction(value) if key == "direction" else GoodsOrServices(value),
             )
+        elif key in clearable:
+            setattr(inv, key, value)
         elif hasattr(inv, key) and value is not None:
             setattr(inv, key, value)
+
+    if nature_changed and inv.nature_id is not None:
+        nature = (
+            await db.execute(select(Nature).where(Nature.id == inv.nature_id))
+        ).scalar_one_or_none()
+        if nature and "deduction_coef_milli" not in data:
+            inv.deduction_coef_milli = nature.default_deduction_coef_milli
+    elif nature_changed and inv.nature_id is None and "deduction_coef_milli" not in data:
+        inv.deduction_coef_milli = 1000
 
     if vat_lines is not None:
         inv.vat_lines.clear()
@@ -207,8 +228,10 @@ async def update_invoice(
         inv.total_ttc_cents = inv.total_ht_cents + inv.total_tva_cents
 
     settings = await get_vat_settings(db, user.organization_id)
-    if inv.total_ht_cents >= settings.asset_threshold_cents and inv.direction == Direction.charge:
-        inv.immobilisation_suggested = True
+    inv.immobilisation_suggested = (
+        inv.total_ht_cents >= settings.asset_threshold_cents
+        and inv.direction == Direction.charge
+    )
 
     inv.duplicate_suspect = await detect_duplicate(
         db,
@@ -295,6 +318,14 @@ async def create_manual(
         siret=body.siret,
         vat_intra=body.vat_intra,
     )
+    coef = body.deduction_coef_milli
+    if body.nature_id is not None:
+        nature = (
+            await db.execute(select(Nature).where(Nature.id == body.nature_id))
+        ).scalar_one_or_none()
+        # Si le client n'a pas surchargé le coef, prendre celui de la nature
+        if nature and body.deduction_coef_milli == 1000:
+            coef = nature.default_deduction_coef_milli
     inv = Invoice(
         organization_id=user.organization_id,
         direction=Direction(body.direction),
@@ -309,7 +340,7 @@ async def create_manual(
         total_ht_cents=total_ht,
         total_tva_cents=total_tva,
         total_ttc_cents=total_ttc,
-        deduction_coef_milli=body.deduction_coef_milli,
+        deduction_coef_milli=coef,
         autoliquidation=body.autoliquidation,
         is_immobilisation=body.is_immobilisation,
         immobilisation_suggested=total_ht >= settings.asset_threshold_cents
