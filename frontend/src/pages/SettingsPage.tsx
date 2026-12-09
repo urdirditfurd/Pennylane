@@ -43,8 +43,8 @@ export default function SettingsPage() {
       setPasswordMessage("La confirmation ne correspond pas");
       return;
     }
-    if (newPassword.length < 12) {
-      setPasswordMessage("Au moins 12 caractères");
+    if (newPassword.length < 12 || newPassword.length > 72) {
+      setPasswordMessage("Entre 12 et 72 caractères");
       return;
     }
     try {
@@ -163,6 +163,7 @@ export default function SettingsPage() {
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             minLength={12}
+            maxLength={72}
             required
           />
         </label>
@@ -174,6 +175,7 @@ export default function SettingsPage() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             minLength={12}
+            maxLength={72}
             required
           />
         </label>

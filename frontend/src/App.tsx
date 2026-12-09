@@ -40,6 +40,36 @@ export default function App() {
     return <LoginPage onLogin={setUser} />;
   }
 
+  if (user.must_change_password) {
+    return (
+      <>
+        <div className="disclaimer">
+          Mot de passe d&apos;exemple détecté — changez-le avant de continuer.
+        </div>
+        <div className="app-shell">
+          <header className="topbar">
+            <div className="brand">{messages.appName}</div>
+            <button
+              className="btn btn-secondary"
+              type="button"
+              style={{ padding: "8px 14px", fontSize: "0.85rem" }}
+              onClick={async () => {
+                await api.logout();
+                setUser(null);
+              }}
+            >
+              {messages.auth.logout}
+            </button>
+          </header>
+          <Routes>
+            <Route path="/parametres" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/parametres" replace />} />
+          </Routes>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="disclaimer">{disclaimer}</div>

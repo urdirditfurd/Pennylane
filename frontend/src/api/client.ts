@@ -4,6 +4,7 @@ export type User = {
   totp_enabled: boolean;
   organization_id: string;
   organization_name: string;
+  must_change_password?: boolean;
 };
 
 export type VatLine = {

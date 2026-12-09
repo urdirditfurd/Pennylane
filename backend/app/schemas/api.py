@@ -24,7 +24,8 @@ class TotpEnableRequest(BaseModel):
 
 class ChangePasswordRequest(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=12, max_length=128)
+    # bcrypt limite à 72 octets
+    new_password: str = Field(min_length=12, max_length=72)
 
 
 class UserOut(BaseModel):
@@ -33,6 +34,7 @@ class UserOut(BaseModel):
     totp_enabled: bool
     organization_id: UUID
     organization_name: str
+    must_change_password: bool = False
 
 
 class VatLineIn(BaseModel):

@@ -83,23 +83,26 @@ def assert_deploy_secrets(settings: Settings) -> None:
         )
 
 
-async def _assert_no_example_owner_password(
+def owner_uses_example_password(password_hash: str) -> bool:
+    return any(verify_password(bad, password_hash) for bad in INSECURE_PASSWORDS)
+
+
+async def warn_if_example_owner_password(
     db: AsyncSession, settings: Settings
 ) -> None:
-    """Si l'instance n'est plus en local-dev, refuse un owner encore sur mot de passe d'exemple."""
+    """Avertit sans bloquer le démarrage (sinon impossible de changer le MDP via l'UI)."""
     if settings.is_local_dev:
         return
     owners = (
         await db.execute(select(User).where(User.role == "owner"))
     ).scalars().all()
     for owner in owners:
-        for bad in INSECURE_PASSWORDS:
-            if verify_password(bad, owner.password_hash):
-                raise RuntimeError(
-                    "Le compte owner utilise encore un mot de passe d'exemple. "
-                    "Changez-le via Paramètres → Mot de passe (ou recréez "
-                    "l'instance) avant d'exposer le service."
-                )
+        if owner_uses_example_password(owner.password_hash):
+            logger.warning(
+                "Owner %s utilise encore un mot de passe d'exemple — "
+                "changez-le dès la connexion (Paramètres).",
+                owner.email,
+            )
 
 
 async def ensure_bootstrap(db: AsyncSession) -> Organization:
@@ -108,7 +111,7 @@ async def ensure_bootstrap(db: AsyncSession) -> Organization:
 
     existing = (await db.execute(select(Organization).limit(1))).scalar_one_or_none()
     if existing:
-        await _assert_no_example_owner_password(db, settings)
+        await warn_if_example_owner_password(db, settings)
         await _ensure_natures(db, existing.id)
         return existing
 

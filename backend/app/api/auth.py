@@ -35,7 +35,7 @@ from app.schemas.api import (
     UserOut,
 )
 from app.services.audit import write_audit
-from app.services.bootstrap import INSECURE_PASSWORDS
+from app.services.bootstrap import INSECURE_PASSWORDS, owner_uses_example_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -71,6 +71,7 @@ def _user_out(user: User) -> UserOut:
         totp_enabled=user.totp_enabled,
         organization_id=user.organization_id,
         organization_name=user.organization.name if user.organization else "",
+        must_change_password=owner_uses_example_password(user.password_hash),
     )
 
 
@@ -165,7 +166,17 @@ async def change_password(
         raise HTTPException(
             status_code=400, detail="Le nouveau mot de passe doit être différent"
         )
-    user.password_hash = hash_password(body.new_password)
+    if len(body.new_password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=400,
+            detail="Mot de passe trop long (72 octets max, limite bcrypt)",
+        )
+    try:
+        user.password_hash = hash_password(body.new_password)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail="Mot de passe invalide pour le hachage"
+        ) from exc
     sessions = await db.execute(
         select(Session).where(
             Session.user_id == user.id, Session.revoked_at.is_(None)

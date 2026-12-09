@@ -5,7 +5,8 @@ set -euo pipefail
 # Usage : ./scripts/restore.sh backups/tva-facile-YYYYMMDDThhmmssZ.tar.gz.gpg
 #
 # Importe d'abord dans une base staging ; ne remplace la base live
-# qu'après un import réussi (évite DROP puis échec → base absente).
+# qu'après un import réussi. Le cleanup ne droppe JAMAIS la copie
+# pré-restore (${OLD}) — seulement le staging jetable.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ARCHIVE="${1:?chemin archive .tar.gz.gpg requis}"
@@ -16,15 +17,33 @@ DB_NAME="${POSTGRES_DB:-tvafacile}"
 STAGING="${DB_NAME}_restore_$$"
 OLD="${DB_NAME}_old_$$"
 SERVICES_STOPPED=0
+CUTOVER_DONE=0
+
+db_exists() {
+  local name="$1"
+  "${COMPOSE[@]}" exec -T postgres \
+    psql -U "$DB_USER" -d postgres -tAc \
+    "SELECT 1 FROM pg_database WHERE datname = '${name}'" 2>/dev/null | grep -q 1
+}
 
 cleanup() {
   rm -rf "$WORKDIR"
-  # Nettoyage bases temporaires si un rename a été interrompu
-  "${COMPOSE[@]}" exec -T postgres \
-    psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=0 \
-    -c "DROP DATABASE IF EXISTS ${STAGING};" \
-    -c "DROP DATABASE IF EXISTS ${OLD};" \
-    >/dev/null 2>&1 || true
+  # Staging jetable uniquement. Ne jamais DROP ${OLD} ici :
+  # après RENAME live→OLD, OLD est la seule copie pré-restore.
+  if [[ "$CUTOVER_DONE" -eq 0 ]]; then
+    if db_exists "$OLD" && ! db_exists "$DB_NAME"; then
+      echo "[restore] cutover incomplet — restauration de ${OLD} → ${DB_NAME}"
+      "${COMPOSE[@]}" exec -T postgres \
+        psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=0 \
+        -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${OLD}' AND pid <> pg_backend_pid();" \
+        -c "ALTER DATABASE ${OLD} RENAME TO ${DB_NAME};" \
+        >/dev/null 2>&1 || true
+    fi
+    "${COMPOSE[@]}" exec -T postgres \
+      psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=0 \
+      -c "DROP DATABASE IF EXISTS ${STAGING};" \
+      >/dev/null 2>&1 || true
+  fi
   if [[ "$SERVICES_STOPPED" -eq 1 ]]; then
     echo "[restore] redémarrage api + worker…"
     "${COMPOSE[@]}" start api worker 2>/dev/null || true
@@ -52,12 +71,18 @@ echo "[restore] import dans base staging ${STAGING}…"
   psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$STAGING" \
   < "$WORKDIR/db.sql"
 
-echo "[restore] bascule atomique staging → ${DB_NAME}…"
+echo "[restore] bascule staging → ${DB_NAME}…"
 "${COMPOSE[@]}" exec -T postgres \
   psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d postgres \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('${DB_NAME}', '${STAGING}') AND pid <> pg_backend_pid();" \
   -c "ALTER DATABASE ${DB_NAME} RENAME TO ${OLD};" \
-  -c "ALTER DATABASE ${STAGING} RENAME TO ${DB_NAME};" \
+  -c "ALTER DATABASE ${STAGING} RENAME TO ${DB_NAME};"
+
+CUTOVER_DONE=1
+
+echo "[restore] suppression copie pré-restore ${OLD}…"
+"${COMPOSE[@]}" exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d postgres \
   -c "DROP DATABASE ${OLD};"
 
 if [[ -f "$WORKDIR/documents.tar.gz" ]]; then
@@ -79,5 +104,4 @@ if [[ -f "$WORKDIR/documents.tar.gz" ]]; then
 fi
 
 echo "[restore] OK"
-SERVICES_STOPPED=1
 # trap cleanup redémarre api/worker
