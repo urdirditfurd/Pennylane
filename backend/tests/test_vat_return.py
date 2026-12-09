@@ -221,3 +221,57 @@ def test_franchise_base_skips_collected():
         ORG, PERIOD, [inv], ca3_config=CA3, franchise_base=True
     )
     assert result.collected_total_cents == 0
+
+
+def test_service_charge_without_payment_date_is_flagged():
+    inv = _inv(
+        direction="charge",
+        goods_or_services="services",
+        invoice_date=date(2026, 1, 10),
+        payment_date=None,
+        vat_lines=[VatLineCents(2000, 10000, 2000)],
+    )
+    result = compute_vat_return(ORG, PERIOD, [inv], ca3_config=CA3)
+    assert result.deductible_other_cents == 0
+    assert result.to_review_count >= 1
+    assert any("rattachement" in a for a in result.alerts)
+
+
+def test_unmapped_dom_rate_emits_alert_and_extra_lines():
+    inv = _inv(
+        direction="produit",
+        vat_lines=[VatLineCents(850, 10000, 850)],
+    )
+    result = compute_vat_return(ORG, PERIOD, [inv], ca3_config=CA3)
+    assert result.collected_total_cents == 850
+    assert any("8.5" in a or "hors" in a.lower() or "absent" in a for a in result.alerts)
+    assert any(l.code.startswith("XTAX_") for l in result.lines)
+
+
+def test_service_purchase_requires_payment_date_to_validate():
+    from app.models.entities import Direction, GoodsOrServices, Invoice, InvoiceStatus
+    from app.services.invoice_service import validation_errors
+
+    inv = Invoice(
+        organization_id=ORG,
+        direction=Direction.charge,
+        goods_or_services=GoodsOrServices.services,
+        invoice_date=date(2026, 1, 1),
+        payment_date=None,
+        total_ht_cents=100,
+        total_tva_cents=20,
+        total_ttc_cents=120,
+        status=InvoiceStatus.to_review,
+        locked=False,
+    )
+    errors = validation_errors(inv)
+    assert any("paiement" in e.lower() or "encaissement" in e.lower() for e in errors)
+
+
+def test_immediate_previous_period_monthly():
+    from app.services.period_rules import immediate_previous_period
+
+    feb = Period(date(2026, 2, 1), date(2026, 2, 28), "2026-02")
+    prev = immediate_previous_period(feb, "reel_normal_mensuel")
+    assert prev is not None
+    assert prev.label == "2026-01"

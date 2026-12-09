@@ -63,6 +63,16 @@ def _sample_result(*, third_party: str, invoice_number: str) -> VatReturnResult:
     )
 
 
+def test_pdf_export_handles_unicode() -> None:
+    from app.services.exports.vat_exports import export_pdf
+
+    data = export_pdf(
+        _sample_result(third_party="Café — Étoile", invoice_number="F→1")
+    )
+    assert data.startswith(b"%PDF")
+    assert len(data) > 100
+
+
 def test_excel_safe_text_prefixes() -> None:
     assert excel_safe_text("=1+1") == "'=1+1"
     assert excel_safe_text("+cmd") == "'+cmd"

@@ -21,6 +21,7 @@ from app.models.entities import (
 from app.services.invoice_service import get_vat_settings
 from app.services.period_rules import (
     Period,
+    immediate_previous_period,
     invoice_attribution_date,
     load_period_rules,
     parse_period_label,
@@ -74,24 +75,24 @@ async def _load_invoices(db: AsyncSession, org_id: uuid.UUID) -> list[Invoice]:
 
 
 async def previous_carried_credit(
-    db: AsyncSession, org_id: uuid.UUID, period: Period
+    db: AsyncSession, org_id: uuid.UUID, period: Period, regime: str
 ) -> int:
-    """Crédit reporté = crédit net de la dernière déclaration déclarée antérieure."""
-    result = await db.execute(
-        select(VatReturn)
-        .where(
-            VatReturn.organization_id == org_id,
-            VatReturn.status == VatReturnStatus.declared,
-            VatReturn.period_end < period.start,
-        )
-        .order_by(VatReturn.period_end.desc())
-        .limit(1)
-    )
-    prev = result.scalar_one_or_none()
+    """Crédit reporté = crédit net de la période immédiatement précédente déclarée."""
+    prev = immediate_previous_period(period, regime)
     if not prev:
         return 0
-    if prev.net_cents < 0:
-        return -prev.net_cents
+    result = await db.execute(
+        select(VatReturn).where(
+            VatReturn.organization_id == org_id,
+            VatReturn.period_label == prev.label,
+            VatReturn.status == VatReturnStatus.declared,
+        )
+    )
+    row = result.scalar_one_or_none()
+    if not row:
+        return 0
+    if row.net_cents < 0:
+        return -row.net_cents
     return 0
 
 
@@ -115,10 +116,10 @@ async def compute_vat_return_for_org(
         if attr and period.contains(attr):
             to_review += 1
 
-    carried = await previous_carried_credit(db, org_id, period)
+    carried = await previous_carried_credit(
+        db, org_id, period, settings.regime.value
+    )
     inputs = [_to_input(i) for i in invoices if i.status == InvoiceStatus.validated]
-    # Also pass all for status filter inside compute — only validated counted
-    # but we already filtered. Include to_review separately via count.
 
     return compute_vat_return(
         org_id,
@@ -145,16 +146,29 @@ async def list_period_options(db: AsyncSession, org_id: uuid.UUID, year: int) ->
             )
         )
     ).scalars().all()
-    declared_labels = {r.period_label for r in declared}
-    return [
-        {
+    declared_by_label = {r.period_label: r for r in declared}
+    options: dict[str, dict] = {
+        p.label: {
             "label": p.label,
             "start": p.start.isoformat(),
             "end": p.end.isoformat(),
-            "declared": p.label in declared_labels,
+            "declared": p.label in declared_by_label,
         }
         for p in periods
-    ]
+    }
+    # Conserver les périodes déjà déclarées hors régime / année courante
+    for label, row in declared_by_label.items():
+        if label in options:
+            continue
+        if row.period_start.year != year and row.period_end.year != year:
+            continue
+        options[label] = {
+            "label": label,
+            "start": row.period_start.isoformat(),
+            "end": row.period_end.isoformat(),
+            "declared": True,
+        }
+    return sorted(options.values(), key=lambda o: o["start"])
 
 
 async def get_or_create_draft(
@@ -195,6 +209,25 @@ async def get_or_create_draft(
     return row
 
 
+async def _period_has_validated_activity(
+    db: AsyncSession,
+    org_id: uuid.UUID,
+    period: Period,
+    settings: VatSettings,
+) -> bool:
+    rules = load_period_rules(_config_dir())
+    invoices = await _load_invoices(db, org_id)
+    for inv in invoices:
+        if inv.status != InvoiceStatus.validated:
+            continue
+        attr = invoice_attribution_date(
+            inv, debit_option=settings.debit_option, rules=rules
+        )
+        if attr and period.contains(attr):
+            return True
+    return False
+
+
 async def mark_declared(
     db: AsyncSession,
     org_id: uuid.UUID,
@@ -203,10 +236,34 @@ async def mark_declared(
 ) -> VatReturn:
     from app.services.audit import write_audit
 
+    settings = await get_vat_settings(db, org_id)
+    period = parse_period_label(period_label, settings.regime.value)
+    prev = immediate_previous_period(period, settings.regime.value)
+    if prev:
+        prev_row = (
+            await db.execute(
+                select(VatReturn).where(
+                    VatReturn.organization_id == org_id,
+                    VatReturn.period_label == prev.label,
+                )
+            )
+        ).scalar_one_or_none()
+        prev_declared = (
+            prev_row is not None and prev_row.status == VatReturnStatus.declared
+        )
+        if not prev_declared and await _period_has_validated_activity(
+            db, org_id, prev, settings
+        ):
+            raise ValueError(
+                f"Déclarez d'abord la période précédente ({prev.label}) "
+                "avant celle-ci (ordre chronologique pour le crédit reporté)."
+            )
+
     result = await compute_vat_return_for_org(db, org_id, period_label)
     if result.to_review_count > 0:
         raise ValueError(
-            f"Impossible de déclarer : {result.to_review_count} pièce(s) à vérifier"
+            f"Impossible de déclarer : {result.to_review_count} pièce(s) à vérifier "
+            "ou sans date de rattachement"
         )
     row = await get_or_create_draft(db, org_id, period_label, result)
     if row.status == VatReturnStatus.declared:
@@ -220,7 +277,6 @@ async def mark_declared(
 
     invoices = await _load_invoices(db, org_id)
     rules = load_period_rules(_config_dir())
-    settings = await get_vat_settings(db, org_id)
     locked_ids: list[str] = []
     for inv in invoices:
         if inv.status != InvoiceStatus.validated:
@@ -232,6 +288,7 @@ async def mark_declared(
             inv.locked = True
             inv.status = InvoiceStatus.declared
             inv.vat_return_id = row.id
+            inv.regularization_needed = False
             locked_ids.append(str(inv.id))
 
     await write_audit(
@@ -256,6 +313,7 @@ async def unlock_period(
 ) -> VatReturn:
     from app.services.audit import write_audit
 
+    settings = await get_vat_settings(db, org_id)
     row = (
         await db.execute(
             select(VatReturn).where(
@@ -266,6 +324,22 @@ async def unlock_period(
     ).scalar_one_or_none()
     if not row or row.status != VatReturnStatus.declared:
         raise ValueError("Aucune déclaration verrouillée pour cette période")
+
+    later = (
+        await db.execute(
+            select(VatReturn).where(
+                VatReturn.organization_id == org_id,
+                VatReturn.status == VatReturnStatus.declared,
+                VatReturn.period_start > row.period_end,
+            )
+        )
+    ).scalars().all()
+    if later:
+        labels = ", ".join(sorted(r.period_label for r in later))
+        raise ValueError(
+            f"Déverrouillez d'abord les périodes postérieures ({labels}) "
+            "pour préserver le crédit reporté."
+        )
 
     invoices = (
         await db.execute(
@@ -280,6 +354,7 @@ async def unlock_period(
         if inv.status == InvoiceStatus.declared:
             inv.status = InvoiceStatus.validated
         inv.vat_return_id = None
+        await refresh_regularization_flag(db, org_id, inv, settings)
 
     row.status = VatReturnStatus.draft
     row.declared_at = None
@@ -296,27 +371,33 @@ async def unlock_period(
     return row
 
 
-async def flag_regularization_if_needed(
+async def refresh_regularization_flag(
     db: AsyncSession, org_id: uuid.UUID, invoice: Invoice, settings: VatSettings
 ) -> bool:
-    """Si la facture tombe dans une période déjà déclarée → alerte régularisation."""
+    """Recalcule regularization_needed (true/false) selon les périodes déclarées."""
     rules = load_period_rules(_config_dir())
     attr = invoice_attribution_date(
         invoice, debit_option=settings.debit_option, rules=rules
     )
-    if not attr:
-        return False
-    declared = (
-        await db.execute(
-            select(VatReturn).where(
-                VatReturn.organization_id == org_id,
-                VatReturn.status == VatReturnStatus.declared,
-                VatReturn.period_start <= attr,
-                VatReturn.period_end >= attr,
+    needed = False
+    if attr and invoice.status in (InvoiceStatus.validated, InvoiceStatus.to_review):
+        declared = (
+            await db.execute(
+                select(VatReturn).where(
+                    VatReturn.organization_id == org_id,
+                    VatReturn.status == VatReturnStatus.declared,
+                    VatReturn.period_start <= attr,
+                    VatReturn.period_end >= attr,
+                )
             )
-        )
-    ).scalar_one_or_none()
-    if declared:
-        invoice.regularization_needed = True
-        return True
-    return False
+        ).scalar_one_or_none()
+        needed = declared is not None
+    invoice.regularization_needed = needed
+    return needed
+
+
+async def flag_regularization_if_needed(
+    db: AsyncSession, org_id: uuid.UUID, invoice: Invoice, settings: VatSettings
+) -> bool:
+    """Compat : alias de refresh_regularization_flag."""
+    return await refresh_regularization_flag(db, org_id, invoice, settings)

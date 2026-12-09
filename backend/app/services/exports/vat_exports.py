@@ -20,7 +20,21 @@ _UNSAFE_ZIP_CHARS = re.compile(r"[^\w.\- ()\[\]]+", re.UNICODE)
 def euros(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     cents = abs(cents)
-    return f"{sign}{cents // 100},{cents % 100:02d} €"
+    return f"{sign}{cents // 100},{cents % 100:02d} EUR"
+
+
+def pdf_latin1(text: str) -> str:
+    """Helvetica = Latin-1 : remplace les glyphes hors encodage."""
+    return (
+        text.replace("—", "-")
+        .replace("–", "-")
+        .replace("→", "->")
+        .replace("€", "EUR")
+        .replace("«", '"')
+        .replace("»", '"')
+        .encode("latin-1", "replace")
+        .decode("latin-1")
+    )
 
 
 def excel_safe_text(value: str | None) -> str:
@@ -104,19 +118,22 @@ def export_pdf(result: VatReturnResult) -> bytes:
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, "TVA Facile — Recapitulatif CA3", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 10, pdf_latin1("TVA Facile - Recapitulatif CA3"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
-    pdf.multi_cell(0, 6, result.disclaimer)
+    pdf.multi_cell(0, 6, pdf_latin1(result.disclaimer))
     pdf.ln(2)
-    pdf.multi_cell(0, 6, result.line_numbers_warning)
+    pdf.multi_cell(0, 6, pdf_latin1(result.line_numbers_warning))
     pdf.ln(4)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 8, f"Periode : {result.period_label}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, pdf_latin1(f"Periode : {result.period_label}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=10)
     pdf.cell(
         0,
         6,
-        f"{result.period_start.isoformat()} → {result.period_end.isoformat()}  |  Regime : {result.regime}",
+        pdf_latin1(
+            f"{result.period_start.isoformat()} -> {result.period_end.isoformat()}"
+            f"  |  Regime : {result.regime}"
+        ),
         new_x="LMARGIN",
         new_y="NEXT",
     )
@@ -128,22 +145,33 @@ def export_pdf(result: VatReturnResult) -> bytes:
     pdf.cell(40, 7, "Montant", border=1, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", size=9)
     for line in result.lines:
-        pdf.cell(22, 7, line.form_line, border=1)
-        label = line.label[:55]
-        pdf.cell(100, 7, label.encode("latin-1", "replace").decode("latin-1"), border=1)
+        pdf.cell(22, 7, pdf_latin1(line.form_line), border=1)
+        pdf.cell(100, 7, pdf_latin1(line.label[:55]), border=1)
         pdf.cell(40, 7, euros(line.amount_cents), border=1, new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(6)
     if result.net_cents >= 0:
         pdf.set_font("Helvetica", "B", 12)
-        pdf.cell(0, 8, f"TVA nette a payer : {euros(result.net_cents)}", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(
+            0,
+            8,
+            pdf_latin1(f"TVA nette a payer : {euros(result.net_cents)}"),
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
     else:
         pdf.set_font("Helvetica", "B", 12)
-        pdf.cell(0, 8, f"Credit de TVA : {euros(-result.net_cents)}", new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(
+            0,
+            8,
+            pdf_latin1(f"Credit de TVA : {euros(-result.net_cents)}"),
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
 
     for alert in result.alerts:
         pdf.set_font("Helvetica", size=9)
-        pdf.multi_cell(0, 5, f"! {alert.encode('latin-1', 'replace').decode('latin-1')}")
+        pdf.multi_cell(0, 5, pdf_latin1(f"! {alert}"))
 
     out = pdf.output()
     if isinstance(out, (bytes, bytearray)):

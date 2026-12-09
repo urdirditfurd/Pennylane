@@ -11,7 +11,8 @@ import { t } from "../i18n/fr";
 
 export default function DeclarationPage() {
   const m = t();
-  const year = new Date().getFullYear();
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
   const [periods, setPeriods] = useState<PeriodOption[]>([]);
   const [period, setPeriod] = useState("");
   const [decl, setDecl] = useState<Declaration | null>(null);
@@ -24,9 +25,12 @@ export default function DeclarationPage() {
   useEffect(() => {
     api.declarationPeriods(year).then((list) => {
       setPeriods(list);
-      const current = `${year}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+      const current = `${year}-${String(now.getMonth() + 1).padStart(2, "0")}`;
       const pick =
-        list.find((p) => p.label === current)?.label || list[0]?.label || "";
+        list.find((p) => p.label === current)?.label ||
+        list.find((p) => !p.declared)?.label ||
+        list[0]?.label ||
+        "";
       setPeriod(pick);
     });
   }, [year]);
@@ -88,6 +92,21 @@ export default function DeclarationPage() {
       </p>
 
       <div className="filters" style={{ marginTop: 12 }}>
+        <label style={{ minWidth: 120 }}>
+          Année
+          <select
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+          >
+            {Array.from({ length: 6 }, (_, i) => now.getFullYear() - 3 + i)
+              .reverse()
+              .map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+          </select>
+        </label>
         <label style={{ minWidth: 180 }}>
           {m.declaration.period}
           <select value={period} onChange={(e) => setPeriod(e.target.value)}>

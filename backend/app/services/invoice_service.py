@@ -199,13 +199,17 @@ def validation_errors(invoice: Invoice, debit_option: bool = False) -> list[str]
     if invoice.total_ttc_cents <= 0 and not invoice.vat_lines:
         errors.append("Montants manquants")
     if (
-        invoice.direction == Direction.produit
-        and invoice.goods_or_services == GoodsOrServices.services
+        invoice.goods_or_services == GoodsOrServices.services
         and not debit_option
         and not invoice.payment_date
     ):
+        label = (
+            "d'encaissement"
+            if invoice.direction == Direction.produit
+            else "de paiement"
+        )
         errors.append(
-            "Date d'encaissement obligatoire pour une vente de services (TVA sur encaissements)"
+            f"Date {label} obligatoire pour les services (TVA sur encaissements / paiements)"
         )
     lines = [
         VatLineCents(l.rate_bp, l.base_ht_cents, l.vat_cents) for l in invoice.vat_lines

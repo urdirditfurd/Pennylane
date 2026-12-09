@@ -121,6 +121,18 @@ def periods_for_regime(year: int, month: int | None, regime: str) -> list[Period
     return [Period(date(year, 1, 1), date(year, 12, 31), f"{year}")]
 
 
+def immediate_previous_period(period: Period, regime: str) -> Period | None:
+    """Période chronologiquement précédente pour le même régime."""
+    year = period.start.year
+    candidates = periods_for_regime(year - 1, None, regime) + periods_for_regime(
+        year, None, regime
+    )
+    earlier = [p for p in candidates if p.end < period.start]
+    if not earlier:
+        return None
+    return max(earlier, key=lambda p: p.end)
+
+
 def parse_period_label(label: str, regime: str) -> Period:
     if regime == "reel_normal_mensuel" or (
         len(label) == 7 and label[4] == "-" and label[5:].isdigit()

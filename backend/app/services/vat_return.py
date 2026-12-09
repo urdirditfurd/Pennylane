@@ -127,11 +127,15 @@ def compute_vat_return(
 
     validated = [i for i in invoices if i.status == "validated"]
     in_period: list[InvoiceInput] = []
+    missing_attribution = 0
     for inv in validated:
         attr = invoice_attribution_date(
             inv, debit_option=debit_option, rules=rules
         )
-        if attr and period.contains(attr):
+        if attr is None:
+            missing_attribution += 1
+            continue
+        if period.contains(attr):
             in_period.append(inv)
 
     collected_by_rate: dict[int, dict[str, int]] = {}
@@ -148,6 +152,12 @@ def compute_vat_return(
             f"{to_review_count} pièce(s) « À vérifier » sur la période — "
             "elles ne sont pas incluses dans le calcul."
         )
+    if missing_attribution > 0:
+        alerts.append(
+            f"{missing_attribution} facture(s) validée(s) sans date de "
+            "rattachement (date facture ou paiement manquante) — non incluses."
+        )
+        to_review_count += missing_attribution
 
     for inv in in_period:
         lines = inv.vat_lines
@@ -260,6 +270,51 @@ def compute_vat_return(
                 contributions=contribs,
             )
         )
+
+    mapped_rates = {
+        int(spec["rate_bp"])
+        for spec in config["lines"]
+        if spec.get("rate_bp") is not None
+    }
+    for rate_bp, bucket in sorted(collected_by_rate.items()):
+        if rate_bp in mapped_rates:
+            continue
+        if bucket.get("vat_cents", 0) == 0 and bucket.get("base_ht_cents", 0) == 0:
+            continue
+        rate_label = f"{rate_bp / 100:.2f}".rstrip("0").rstrip(".")
+        alerts.append(
+            f"Taux {rate_label} % présent dans les factures mais absent du "
+            f"mapping CA3 {config.get('year', year)} — inclus dans le net, "
+            "hors lignes de formulaire. Vérifier la notice / config."
+        )
+        for kind_suffix, amount_key, code_prefix in (
+            ("base", "base_ht_cents", "XBASE"),
+            ("tax", "vat_cents", "XTAX"),
+        ):
+            contribs = []
+            for inv, line in collected_contrib.get(rate_bp, []):
+                cents = line.base_ht_cents if amount_key == "base_ht_cents" else line.vat_cents
+                contribs.append(
+                    LineContribution(
+                        invoice_id=inv.id,
+                        amount_cents=cents,
+                        third_party_name=inv.third_party_name,
+                        invoice_number=inv.invoice_number,
+                        document_id=str(inv.document_id) if inv.document_id else None,
+                    )
+                )
+            lines_out.append(
+                Ca3LineResult(
+                    code=f"{code_prefix}_{rate_bp}",
+                    form_line="—",
+                    label=f"Hors mapping — taux {rate_label} % ({kind_suffix})",
+                    kind="collected_base" if kind_suffix == "base" else "collected_tax",
+                    rate_bp=rate_bp,
+                    amount_cents=bucket.get(amount_key, 0),
+                    invoice_ids=list({str(c.invoice_id) for c in contribs}),
+                    contributions=contribs,
+                )
+            )
 
     return VatReturnResult(
         organization_id=organization_id,

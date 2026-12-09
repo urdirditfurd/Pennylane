@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, declarations, documents, invoices, settings as settings_api
 from app.core.config import get_settings
 from app.core.db import Base, SessionLocal, engine
+from app.core.schema_migrate import ensure_schema_patches
 from app.services.bootstrap import ensure_bootstrap
 
 logging.basicConfig(level=logging.INFO)
@@ -21,6 +22,7 @@ async def lifespan(_app: FastAPI):
     settings.documents_path.mkdir(parents=True, exist_ok=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await ensure_schema_patches(conn)
     async with SessionLocal() as db:
         await ensure_bootstrap(db)
     logger.info("TVA Facile API prête (env=%s)", settings.app_env)

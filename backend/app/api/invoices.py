@@ -36,7 +36,7 @@ from app.services.invoice_service import (
     validation_errors,
 )
 from app.services.vat_math import VatLineCents, check_invoice_consistency
-from app.services.vat_return_service import flag_regularization_if_needed
+from app.services.vat_return_service import refresh_regularization_flag
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -262,6 +262,10 @@ async def update_invoice(
         exclude_id=inv.id,
     )
 
+    await refresh_regularization_flag(
+        db, user.organization_id, inv, settings
+    )
+
     await write_audit(
         db,
         organization_id=user.organization_id,
@@ -298,7 +302,7 @@ async def validate_invoice(
 
     inv.status = InvoiceStatus.validated
     inv.validated_at = datetime.now(UTC)
-    needs_reg = await flag_regularization_if_needed(
+    needs_reg = await refresh_regularization_flag(
         db, user.organization_id, inv, settings
     )
     await write_audit(
