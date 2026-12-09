@@ -188,9 +188,10 @@ export default function InvoiceDetailPage() {
                 setInv({
                   ...inv,
                   nature_id: natureId,
+                  // Nouvelle nature → coef par défaut ; clear → conserver le coef courant
                   deduction_coef_milli: nature
                     ? nature.default_deduction_coef_milli
-                    : 1000,
+                    : inv.deduction_coef_milli,
                 });
               }}
             >

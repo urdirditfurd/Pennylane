@@ -190,7 +190,7 @@ async def update_invoice(
         "payment_method",
         "notes",
     }
-    nature_changed = "nature_id" in data
+    previous_nature_id = inv.nature_id
     for key, value in data.items():
         if key in {"direction", "goods_or_services"} and value is not None:
             setattr(
@@ -216,17 +216,18 @@ async def update_invoice(
         if nature_row is None:
             raise HTTPException(status_code=400, detail="Nature introuvable")
 
-    if nature_changed and nature_row is not None:
-        # Le front envoie souvent le coef : on le remplace par celui de la nature
-        # sauf si l'utilisateur l'a explicitement surchargé après coup.
-        if "deduction_coef_milli" not in data or data.get("deduction_coef_milli") in (
-            None,
-            nature_row.default_deduction_coef_milli,
-            1000,
-        ):
+    # nature_id est souvent renvoyé à chaque save : n'appliquer le défaut
+    # que si la nature a réellement changé, et seulement si le coef n'est pas
+    # fourni explicitement (un 1000 utilisateur sur carburant doit être conservé).
+    nature_actually_changed = (
+        "nature_id" in data and inv.nature_id != previous_nature_id
+    )
+    if nature_actually_changed and nature_row is not None:
+        if "deduction_coef_milli" not in data:
             inv.deduction_coef_milli = nature_row.default_deduction_coef_milli
-    elif nature_changed and inv.nature_id is None:
-        inv.deduction_coef_milli = 1000
+    elif nature_actually_changed and inv.nature_id is None:
+        if "deduction_coef_milli" not in data:
+            inv.deduction_coef_milli = 1000
 
     if vat_lines is not None:
         inv.vat_lines.clear()

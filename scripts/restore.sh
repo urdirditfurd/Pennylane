@@ -4,8 +4,8 @@ set -euo pipefail
 # Restauration depuis une archive produite par backup.sh
 # Usage : ./scripts/restore.sh backups/tva-facile-YYYYMMDDThhmmssZ.tar.gz.gpg
 #
-# Arrête api/worker avant le restore pour éviter un état DB partiel
-# (DROP autocommités pendant que l'appli est connectée).
+# Importe d'abord dans une base staging ; ne remplace la base live
+# qu'après un import réussi (évite DROP puis échec → base absente).
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ARCHIVE="${1:?chemin archive .tar.gz.gpg requis}"
@@ -13,7 +13,24 @@ WORKDIR="$(mktemp -d)"
 COMPOSE=(docker compose -f "$ROOT/docker-compose.yml")
 DB_USER="${POSTGRES_USER:-tvafacile}"
 DB_NAME="${POSTGRES_DB:-tvafacile}"
-trap 'rm -rf "$WORKDIR"' EXIT
+STAGING="${DB_NAME}_restore_$$"
+OLD="${DB_NAME}_old_$$"
+SERVICES_STOPPED=0
+
+cleanup() {
+  rm -rf "$WORKDIR"
+  # Nettoyage bases temporaires si un rename a été interrompu
+  "${COMPOSE[@]}" exec -T postgres \
+    psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=0 \
+    -c "DROP DATABASE IF EXISTS ${STAGING};" \
+    -c "DROP DATABASE IF EXISTS ${OLD};" \
+    >/dev/null 2>&1 || true
+  if [[ "$SERVICES_STOPPED" -eq 1 ]]; then
+    echo "[restore] redémarrage api + worker…"
+    "${COMPOSE[@]}" start api worker 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
 echo "[restore] déchiffrement…"
 gpg --batch --yes --decrypt \
@@ -23,18 +40,25 @@ tar xzf "$WORKDIR/bundle.tar.gz" -C "$WORKDIR"
 
 echo "[restore] arrêt api + worker (connexions DB)…"
 "${COMPOSE[@]}" stop api worker 2>/dev/null || true
+SERVICES_STOPPED=1
 
-echo "[restore] recreation base (atomique côté drop/create)…"
+echo "[restore] import dans base staging ${STAGING}…"
 "${COMPOSE[@]}" exec -T postgres \
   psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d postgres \
-  -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();" \
-  -c "DROP DATABASE IF EXISTS ${DB_NAME};" \
-  -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
+  -c "DROP DATABASE IF EXISTS ${STAGING};" \
+  -c "CREATE DATABASE ${STAGING} OWNER ${DB_USER};"
 
-echo "[restore] import dump…"
 "${COMPOSE[@]}" exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" \
+  psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$STAGING" \
   < "$WORKDIR/db.sql"
+
+echo "[restore] bascule atomique staging → ${DB_NAME}…"
+"${COMPOSE[@]}" exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U "$DB_USER" -d postgres \
+  -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('${DB_NAME}', '${STAGING}') AND pid <> pg_backend_pid();" \
+  -c "ALTER DATABASE ${DB_NAME} RENAME TO ${OLD};" \
+  -c "ALTER DATABASE ${STAGING} RENAME TO ${DB_NAME};" \
+  -c "DROP DATABASE ${OLD};"
 
 if [[ -f "$WORKDIR/documents.tar.gz" ]]; then
   echo "[restore] documents…"
@@ -54,7 +78,6 @@ if [[ -f "$WORKDIR/documents.tar.gz" ]]; then
     sh -c "rm -rf /data/* /data/.[!.]* 2>/dev/null; tar xzf /in/documents.tar.gz -C /data"
 fi
 
-echo "[restore] redémarrage api + worker…"
-"${COMPOSE[@]}" start api worker
-
 echo "[restore] OK"
+SERVICES_STOPPED=1
+# trap cleanup redémarre api/worker
