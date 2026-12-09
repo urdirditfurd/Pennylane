@@ -9,6 +9,8 @@ from app.models.entities import (
     Session,
     ThirdParty,
     User,
+    VatReturn,
+    VatReturnStatus,
     VatSettings,
 )
 
@@ -23,5 +25,7 @@ __all__ = [
     "InvoiceVatLine",
     "ExtractionJob",
     "VatSettings",
+    "VatReturn",
+    "VatReturnStatus",
     "AuditLog",
 ]

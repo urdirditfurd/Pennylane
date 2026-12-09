@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, documents, invoices, settings as settings_api
+from app.api import auth, declarations, documents, invoices, settings as settings_api
 from app.core.config import get_settings
 from app.core.db import Base, SessionLocal, engine
 from app.services.bootstrap import ensure_bootstrap
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(documents.router, prefix="/api")
     app.include_router(invoices.router, prefix="/api")
     app.include_router(settings_api.router, prefix="/api")
+    app.include_router(declarations.router, prefix="/api")
 
     @app.get("/api/health")
     async def health() -> dict:

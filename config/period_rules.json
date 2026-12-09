@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "Règles de rattachement d'une facture à une période de déclaration. Valeurs : invoice_date | payment_date",
+  "attribution": {
+    "produit": {
+      "goods": "invoice_date",
+      "services": "payment_date"
+    },
+    "charge": {
+      "goods": "invoice_date",
+      "services": "payment_date"
+    }
+  },
+  "debit_option": {
+    "enabled_field": "debit_option",
+    "override": {
+      "produit": { "services": "invoice_date" },
+      "charge": { "services": "invoice_date" }
+    }
+  }
+}

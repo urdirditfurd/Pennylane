@@ -1,6 +1,8 @@
 {
   "form": "CA3",
   "year": 2026,
+  "notice": "3310-CA3",
+  "line_numbers_warning": "Numéros de ligne à vérifier avec la notice officielle 3310-CA3 en vigueur pour l'année concernée.",
   "disclaimer": "Outil d'aide à la préparation. Vérifier avec la notice officielle du formulaire en vigueur ou avec votre expert-comptable.",
   "lines": [
     {
@@ -78,10 +80,16 @@
       "kind": "carried_credit"
     },
     {
-      "code": "NET",
-      "form_line": "28/27",
-      "label": "TVA nette à payer / crédit de TVA",
-      "kind": "net"
+      "code": "NET_DUE",
+      "form_line": "28",
+      "label": "TVA nette à payer",
+      "kind": "net_due"
+    },
+    {
+      "code": "NET_CREDIT",
+      "form_line": "27",
+      "label": "Crédit de TVA",
+      "kind": "net_credit"
     }
   ]
 }

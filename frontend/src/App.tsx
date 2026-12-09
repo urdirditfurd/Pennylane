@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api, type User } from "./api/client";
 import { t } from "./i18n/fr";
 import CapturePage from "./pages/CapturePage";
+import DeclarationPage from "./pages/DeclarationPage";
 import InvoiceDetailPage from "./pages/InvoiceDetailPage";
 import LoginPage from "./pages/LoginPage";
 import ManualPage from "./pages/ManualPage";
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="/" element={<CapturePage />} />
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/suivi" element={<TrackingPage />} />
+          <Route path="/declaration" element={<DeclarationPage />} />
           <Route path="/saisie" element={<ManualPage />} />
           <Route path="/parametres" element={<SettingsPage />} />
           <Route path="/factures/:id" element={<InvoiceDetailPage />} />
@@ -106,6 +108,7 @@ export default function App() {
         </NavLink>
         <NavLink to="/review">{messages.nav.review}</NavLink>
         <NavLink to="/suivi">{messages.nav.list}</NavLink>
+        <NavLink to="/declaration">{messages.nav.declaration}</NavLink>
         <NavLink to="/saisie">{messages.nav.manual}</NavLink>
         <NavLink to="/parametres">{messages.nav.settings}</NavLink>
       </nav>
