@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -12,11 +13,32 @@ from fpdf import FPDF
 
 from app.services.vat_return import VatReturnResult
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_UNSAFE_ZIP_CHARS = re.compile(r"[^\w.\- ()\[\]]+", re.UNICODE)
+
 
 def euros(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     cents = abs(cents)
     return f"{sign}{cents // 100},{cents % 100:02d} €"
+
+
+def excel_safe_text(value: str | None) -> str:
+    """Neutralise les préfixes de formule Excel/LibreOffice (CSV/XLSX)."""
+    text = value or ""
+    if text and text[0] in _FORMULA_PREFIXES:
+        return f"'{text}"
+    return text
+
+
+def safe_zip_entry_name(filename: str, *, fallback: str = "document") -> str:
+    """Nom d'entrée ZIP sans traversal (`../`) ni caractères de contrôle."""
+    base = Path(str(filename).replace("\\", "/")).name.strip()
+    base = base.replace("\x00", "")
+    if not base or base in {".", ".."}:
+        base = fallback
+    cleaned = _UNSAFE_ZIP_CHARS.sub("_", base).strip("._")
+    return cleaned or fallback
 
 
 def export_csv(result: VatReturnResult) -> bytes:
@@ -67,8 +89,8 @@ def export_xlsx(result: VatReturnResult) -> bytes:
                 [
                     line.code,
                     str(c.invoice_id),
-                    c.third_party_name or "",
-                    c.invoice_number or "",
+                    excel_safe_text(c.third_party_name),
+                    excel_safe_text(c.invoice_number),
                     c.amount_cents,
                 ]
             )
@@ -140,7 +162,14 @@ def export_zip_justificatifs(
             f"ca3_{result.period_label}_recap.csv",
             export_csv(result),
         )
-        for name, path in document_paths:
+        used_names: set[str] = set()
+        for index, (name, path) in enumerate(document_paths):
             if path.exists() and path.is_file() and path.stat().st_size > 0:
-                zf.write(path, arcname=f"justificatifs/{name}")
+                safe_name = safe_zip_entry_name(name, fallback=f"document_{index + 1}")
+                if safe_name in used_names:
+                    stem = Path(safe_name).stem
+                    suffix = Path(safe_name).suffix
+                    safe_name = f"{stem}_{index + 1}{suffix}"
+                used_names.add(safe_name)
+                zf.write(path, arcname=f"justificatifs/{safe_name}")
     return buf.getvalue()
