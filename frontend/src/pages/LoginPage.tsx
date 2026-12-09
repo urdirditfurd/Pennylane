@@ -6,8 +6,9 @@ type Props = { onLogin: (user: User) => void };
 
 export default function LoginPage({ onLogin }: Props) {
   const m = t();
-  const [email, setEmail] = useState("demo@example.com");
-  const [password, setPassword] = useState("DemoPass!12345");
+  // Pas de credentials préremplis dans le bundle (sécurité production)
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);

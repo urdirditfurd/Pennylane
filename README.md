@@ -28,10 +28,12 @@ Services : `postgres`, `redis`, `api`, `worker`, `web` (Caddy + PWA).
 Sans Caddy (NGINX/Traefik déjà en place) : `docker compose up -d postgres redis api worker` puis [`docs/proxy.md`](docs/proxy.md).
 
 
-Connexion par défaut (modifiable dans `.env`) :
+Connexion locale (développement) — définie dans `.env`, **jamais préremplie dans l’UI** :
 
-- e-mail : `demo@example.com` (ou `BOOTSTRAP_EMAIL`)
-- mot de passe : `DemoPass!12345` (ou `BOOTSTRAP_PASSWORD`)
+- e-mail : `BOOTSTRAP_EMAIL` (ex. `demo@example.com`)
+- mot de passe : `BOOTSTRAP_PASSWORD` (ex. `DemoPass!12345`)
+
+**Production :** avant d’exposer les ports 80/443, changez `APP_SECRET_KEY`, `BOOTSTRAP_EMAIL` et `BOOTSTRAP_PASSWORD` (mots de passe d’exemple refusés si `APP_ENV=production`). Activez la 2FA après la première connexion. Le login est limité en débit (10 essais / 15 min).
 
 Sans `ANTHROPIC_API_KEY`, l’extraction utilise le provider mock (seed / démo).
 

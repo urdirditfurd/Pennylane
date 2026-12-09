@@ -157,8 +157,10 @@ async def get_document_file(
     path = Path(doc.storage_path)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Fichier manquant sur le disque")
+    # inline : permet l'aperçu PDF/image dans le navigateur (pas de téléchargement forcé)
     return FileResponse(
         path,
         media_type=doc.mime_type,
         filename=doc.original_filename,
+        content_disposition_type="inline",
     )

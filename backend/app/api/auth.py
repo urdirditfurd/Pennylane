@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,6 +10,11 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.rate_limit import (
+    check_login_rate_limit,
+    clear_login_failures,
+    record_login_failure,
+)
 from app.core.security import (
     generate_totp_secret,
     hash_token,
@@ -45,10 +50,18 @@ def _user_out(user: User) -> UserOut:
 @router.post("/login", response_model=UserOut)
 async def login(
     body: LoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> UserOut:
     settings = get_settings()
+    client = request.client.host if request.client else "unknown"
+    rate_key = f"{client}:{body.email.lower()}"
+    try:
+        check_login_rate_limit(rate_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
     result = await db.execute(
         select(User)
         .where(User.email == body.email.lower())
@@ -56,14 +69,18 @@ async def login(
     )
     user = result.scalar_one_or_none()
     if not user or not verify_password(body.password, user.password_hash):
+        record_login_failure(rate_key)
         raise HTTPException(status_code=401, detail="Identifiants invalides")
 
     if user.totp_enabled:
         if not body.totp_code or not user.totp_secret:
+            record_login_failure(rate_key)
             raise HTTPException(status_code=401, detail="Code 2FA requis")
         if not verify_totp(user.totp_secret, body.totp_code):
+            record_login_failure(rate_key)
             raise HTTPException(status_code=401, detail="Code 2FA invalide")
 
+    clear_login_failures(rate_key)
     token = new_session_token()
     db.add(
         Session(

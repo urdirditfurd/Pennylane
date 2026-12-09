@@ -190,7 +190,7 @@ export default function InvoiceDetailPage() {
                   nature_id: natureId,
                   deduction_coef_milli: nature
                     ? nature.default_deduction_coef_milli
-                    : inv.deduction_coef_milli,
+                    : 1000,
                 });
               }}
             >

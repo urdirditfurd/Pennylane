@@ -203,13 +203,29 @@ async def update_invoice(
         elif hasattr(inv, key) and value is not None:
             setattr(inv, key, value)
 
-    if nature_changed and inv.nature_id is not None:
-        nature = (
-            await db.execute(select(Nature).where(Nature.id == inv.nature_id))
+    nature_row: Nature | None = None
+    if inv.nature_id is not None:
+        nature_row = (
+            await db.execute(
+                select(Nature).where(
+                    Nature.id == inv.nature_id,
+                    Nature.organization_id == user.organization_id,
+                )
+            )
         ).scalar_one_or_none()
-        if nature and "deduction_coef_milli" not in data:
-            inv.deduction_coef_milli = nature.default_deduction_coef_milli
-    elif nature_changed and inv.nature_id is None and "deduction_coef_milli" not in data:
+        if nature_row is None:
+            raise HTTPException(status_code=400, detail="Nature introuvable")
+
+    if nature_changed and nature_row is not None:
+        # Le front envoie souvent le coef : on le remplace par celui de la nature
+        # sauf si l'utilisateur l'a explicitement surchargé après coup.
+        if "deduction_coef_milli" not in data or data.get("deduction_coef_milli") in (
+            None,
+            nature_row.default_deduction_coef_milli,
+            1000,
+        ):
+            inv.deduction_coef_milli = nature_row.default_deduction_coef_milli
+    elif nature_changed and inv.nature_id is None:
         inv.deduction_coef_milli = 1000
 
     if vat_lines is not None:
@@ -228,9 +244,9 @@ async def update_invoice(
         inv.total_ttc_cents = inv.total_ht_cents + inv.total_tva_cents
 
     settings = await get_vat_settings(db, user.organization_id)
-    inv.immobilisation_suggested = (
-        inv.total_ht_cents >= settings.asset_threshold_cents
-        and inv.direction == Direction.charge
+    asset_hint = bool(nature_row and nature_row.is_asset_hint)
+    inv.immobilisation_suggested = inv.direction == Direction.charge and (
+        inv.total_ht_cents >= settings.asset_threshold_cents or asset_hint
     )
 
     inv.duplicate_suspect = await detect_duplicate(
@@ -319,12 +335,19 @@ async def create_manual(
         vat_intra=body.vat_intra,
     )
     coef = body.deduction_coef_milli
+    nature: Nature | None = None
     if body.nature_id is not None:
         nature = (
-            await db.execute(select(Nature).where(Nature.id == body.nature_id))
+            await db.execute(
+                select(Nature).where(
+                    Nature.id == body.nature_id,
+                    Nature.organization_id == user.organization_id,
+                )
+            )
         ).scalar_one_or_none()
-        # Si le client n'a pas surchargé le coef, prendre celui de la nature
-        if nature and body.deduction_coef_milli == 1000:
+        if nature is None:
+            raise HTTPException(status_code=400, detail="Nature introuvable")
+        if body.deduction_coef_milli == 1000:
             coef = nature.default_deduction_coef_milli
     inv = Invoice(
         organization_id=user.organization_id,
@@ -343,8 +366,11 @@ async def create_manual(
         deduction_coef_milli=coef,
         autoliquidation=body.autoliquidation,
         is_immobilisation=body.is_immobilisation,
-        immobilisation_suggested=total_ht >= settings.asset_threshold_cents
-        and body.direction == "charge",
+        immobilisation_suggested=body.direction == "charge"
+        and (
+            total_ht >= settings.asset_threshold_cents
+            or bool(nature and nature.is_asset_hint)
+        ),
         status=InvoiceStatus.to_review,
         vat_lines=[
             InvoiceVatLine(

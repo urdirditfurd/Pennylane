@@ -35,12 +35,38 @@ def _config_file(name: str) -> Path:
     raise FileNotFoundError(name)
 
 
+_INSECURE_PASSWORDS = frozenset(
+    {
+        "DemoPass!12345",
+        "ChangeMeStrong!123",
+        "changeme",
+        "password",
+        "Password1!",
+    }
+)
+
+
 async def ensure_bootstrap(db: AsyncSession) -> Organization:
     settings = get_settings()
     existing = (await db.execute(select(Organization).limit(1))).scalar_one_or_none()
     if existing:
         await _ensure_natures(db, existing.id)
         return existing
+
+    if settings.app_env == "production":
+        if settings.bootstrap_password in _INSECURE_PASSWORDS:
+            raise RuntimeError(
+                "BOOTSTRAP_PASSWORD trop faible / valeur d'exemple interdite "
+                "en production. Définissez un mot de passe fort unique avant "
+                "le premier démarrage."
+            )
+        if settings.app_secret_key in {
+            "change-me-to-a-long-random-string",
+            "dev-secret-change-me",
+        }:
+            raise RuntimeError(
+                "APP_SECRET_KEY doit être changé avant un déploiement production."
+            )
 
     org = Organization(name="Mon entreprise")
     db.add(org)
