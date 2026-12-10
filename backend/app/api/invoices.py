@@ -36,6 +36,7 @@ from app.services.invoice_service import (
     validation_errors,
 )
 from app.services.vat_math import VatLineCents, check_invoice_consistency
+from app.services.vat_return_service import refresh_regularization_flag
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -65,6 +66,7 @@ def _serialize(inv: Invoice) -> InvoiceOut:
         status=inv.status.value,
         locked=inv.locked,
         duplicate_suspect=inv.duplicate_suspect,
+        regularization_needed=inv.regularization_needed,
         field_confidences=inv.field_confidences or {},
         vat_lines=[
             VatLineOut(
@@ -260,6 +262,10 @@ async def update_invoice(
         exclude_id=inv.id,
     )
 
+    await refresh_regularization_flag(
+        db, user.organization_id, inv, settings
+    )
+
     await write_audit(
         db,
         organization_id=user.organization_id,
@@ -296,6 +302,9 @@ async def validate_invoice(
 
     inv.status = InvoiceStatus.validated
     inv.validated_at = datetime.now(UTC)
+    needs_reg = await refresh_regularization_flag(
+        db, user.organization_id, inv, settings
+    )
     await write_audit(
         db,
         organization_id=user.organization_id,
@@ -303,6 +312,7 @@ async def validate_invoice(
         entity="invoice",
         entity_id=str(inv.id),
         action="validate",
+        after={"regularization_needed": needs_reg},
     )
     await db.commit()
     inv = await load_invoice(db, user.organization_id, invoice_id)

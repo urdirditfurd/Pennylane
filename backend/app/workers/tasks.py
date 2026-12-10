@@ -49,11 +49,14 @@ async def enqueue_extraction(document_id: str, invoice_id: str, organization_id:
         return
     except Exception as exc:  # noqa: BLE001
         logger.warning("Queue indisponible (%s) — extraction synchrone", exc)
-        await extract_document(document_id, invoice_id, organization_id)
+        await extract_document({}, document_id, invoice_id, organization_id)
 
 
 async def extract_document(
-    document_id: str, invoice_id: str, organization_id: str
+    ctx: dict,
+    document_id: str,
+    invoice_id: str,
+    organization_id: str,
 ) -> None:
     settings = get_settings()
     async with SessionLocal() as db:

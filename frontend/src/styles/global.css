@@ -96,7 +96,7 @@ textarea {
   right: 0;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
   padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
   background: rgba(243, 239, 230, 0.94);

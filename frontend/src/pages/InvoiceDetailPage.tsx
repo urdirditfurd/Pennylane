@@ -97,6 +97,17 @@ export default function InvoiceDetailPage() {
           {m.invoice.suggestedAsset}
         </p>
       )}
+      {inv.regularization_needed && (
+        <p className="error" style={{ marginTop: 8 }}>
+          Régularisation nécessaire : cette facture tombe sur une période déjà
+          déclarée.
+        </p>
+      )}
+      {inv.locked && (
+        <p className="pill" style={{ marginTop: 8 }}>
+          Pièce verrouillée (période déclarée)
+        </p>
+      )}
 
       <div className="split" style={{ marginTop: 16 }}>
         <div className="preview-pane">

@@ -217,6 +217,10 @@ class Invoice(Base):
         Enum(InvoiceStatus), default=InvoiceStatus.to_review, index=True
     )
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    vat_return_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("vat_returns.id"), index=True
+    )
+    regularization_needed: Mapped[bool] = mapped_column(Boolean, default=False)
     duplicate_suspect: Mapped[bool] = mapped_column(Boolean, default=False)
     field_confidences: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     extraction_payload: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB)
@@ -296,6 +300,43 @@ class VatSettings(Base):
     asset_threshold_cents: Mapped[int] = mapped_column(Integer, default=50_000)
     require_manual_validation: Mapped[bool] = mapped_column(Boolean, default=True)
     gift_annual_ceiling_cents: Mapped[int] = mapped_column(Integer, default=7300)
+
+
+class VatReturnStatus(str, enum.Enum):
+    draft = "draft"
+    declared = "declared"
+
+
+class VatReturn(Base):
+    __tablename__ = "vat_returns"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    period_label: Mapped[str] = mapped_column(String(32), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    regime: Mapped[VatRegime] = mapped_column(Enum(VatRegime), nullable=False)
+    status: Mapped[VatReturnStatus] = mapped_column(
+        Enum(VatReturnStatus), default=VatReturnStatus.draft
+    )
+    carried_credit_cents: Mapped[int] = mapped_column(BigInteger, default=0)
+    net_cents: Mapped[int] = mapped_column(BigInteger, default=0)
+    snapshot: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB)
+    declared_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "period_label", name="uq_vat_return_org_period"
+        ),
+    )
 
 
 class AuditLog(Base):

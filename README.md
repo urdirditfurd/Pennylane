@@ -56,23 +56,42 @@ uvicorn app.main:app --reload --port 8000
 cd frontend && npm install && npm run dev
 ```
 
-Tests calculs TVA :
+Tests (calculs TVA + moteur CA3) :
 
 ```bash
 cd backend && pytest -q
 ```
 
-## Fonctionnalités MVP
+## Fonctionnalités
 
-- Auth session + 2FA TOTP (activation dans l’API `/api/auth/totp/*`)
+### MVP
+- Auth session + 2FA TOTP
 - Import photo / fichiers (JPG, PNG, HEIC, PDF), multi-fichiers, drag & drop
-- Extraction asynchrone (file Redis) ; compression image avant envoi IA ; journal du coût
-- Validation manuelle obligatoire (paramétrable) ; file « À vérifier »
-- Tableau de suivi filtrable + totaux ; détail split aperçu / formulaire
-- Saisie manuelle rapide ; date d’encaissement obligatoire pour ventes de services
-- Paramètres : régime (mensuel / trimestriel / simplifié), seuils, franchise
-- `organization_id` partout (multi-SIREN plus tard)
-- Config fiscale externe : `config/vat_rates.json`, `config/natures.json`, `config/ca3_lines.2026.json`
+- Extraction asynchrone ; compression image avant envoi IA ; journal du coût
+- Validation manuelle obligatoire ; file « À vérifier »
+- Tableau de suivi ; détail split ; saisie manuelle
+- Paramètres : régime, seuils, franchise
+- `organization_id` partout
+
+### Étape 2 — Déclaration CA3 + exports
+- Moteur pur `compute_vat_return` (factures `validated` uniquement)
+- Rattachement période paramétrable (`config/period_rules.json`) :
+  - ventes biens → date facture ; ventes services → date encaissement
+  - achats biens → date facture ; achats services → date paiement
+- TVA collectée par taux, déductible immo / autres (coef), autoliquidation, crédit reporté
+- Lignes CA3 depuis `config/ca3/YYYY.json` (jamais en dur) + avertissement notice **3310-CA3**
+- Écran Déclaration : période, alerte « à vérifier », traçabilité au clic, marquer déclarée / déverrouiller (motif + audit)
+- Alerte « régularisation nécessaire » si facture validée sur période déjà déclarée
+- Exports : PDF, CSV, XLSX, ZIP des justificatifs
+
+## Configuration fiscale
+
+| Fichier | Rôle |
+|---------|------|
+| `config/vat_rates.json` | Taux métropole / DOM |
+| `config/natures.json` | Natures + coefs de déduction |
+| `config/period_rules.json` | Rattachement facture → période |
+| `config/ca3/2026.json` | Mapping lignes formulaire CA3 |
 
 ## Sauvegarde / restauration
 
@@ -90,10 +109,9 @@ docker compose build
 docker compose up -d
 ```
 
-
 ## Feuille de route
 
-1. **MVP** (ce dépôt) : auth, import, extraction, validation, suivi
-2. Moteur CA3 + exports PDF/CSV/ZIP
-3. Règles fournisseur, alertes, verrouillage périodes
+1. ~~MVP : auth, import, extraction, validation, suivi~~
+2. ~~Moteur CA3 + exports PDF/CSV/XLSX/ZIP~~
+3. Règles fournisseur, alertes échéance, verrouillage avancé
 4. E-mail, Factur-X, CA12, export FEC

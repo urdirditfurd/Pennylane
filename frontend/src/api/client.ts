@@ -38,6 +38,7 @@ export type Invoice = {
   status: string;
   locked: boolean;
   duplicate_suspect: boolean;
+  regularization_needed?: boolean;
   field_confidences: Record<string, number>;
   vat_lines: VatLine[];
   notes: string | null;
@@ -136,6 +137,66 @@ export const api = {
   getVatSettings: () => request<VatSettings>("/settings/vat"),
   patchVatSettings: (body: Partial<VatSettings>) =>
     request<VatSettings>("/settings/vat", { method: "PATCH", body: JSON.stringify(body) }),
+  declarationPeriods: (year: number) =>
+    request<PeriodOption[]>(`/declarations/periods?year=${year}`),
+  getDeclaration: (period: string) =>
+    request<Declaration>(`/declarations/${encodeURIComponent(period)}`),
+  declarePeriod: (period: string) =>
+    request<Declaration>(`/declarations/${encodeURIComponent(period)}/declare`, {
+      method: "POST",
+    }),
+  unlockPeriod: (period: string, reason: string) =>
+    request<{ message: string }>(
+      `/declarations/${encodeURIComponent(period)}/unlock`,
+      { method: "POST", body: JSON.stringify({ reason }) }
+    ),
+  exportUrl: (period: string, kind: "pdf" | "csv" | "xlsx" | "zip") =>
+    `/api/declarations/${encodeURIComponent(period)}/export/${kind}`,
+};
+
+export type PeriodOption = {
+  label: string;
+  start: string;
+  end: string;
+  declared: boolean;
+};
+
+export type DeclarationLine = {
+  code: string;
+  form_line: string;
+  label: string;
+  kind: string;
+  rate_bp: number | null;
+  amount_cents: number;
+  invoice_ids: string[];
+  contributions: Array<{
+    invoice_id: string;
+    amount_cents: number;
+    third_party_name: string | null;
+    invoice_number: string | null;
+    document_id: string | null;
+  }>;
+};
+
+export type Declaration = {
+  vat_return_id: string | null;
+  status: string;
+  period_label: string;
+  period_start: string;
+  period_end: string;
+  regime: string;
+  form_year: number;
+  carried_credit_cents: number;
+  collected_total_cents: number;
+  deductible_assets_cents: number;
+  deductible_other_cents: number;
+  net_cents: number;
+  to_review_count: number;
+  line_numbers_warning: string;
+  disclaimer: string;
+  alerts: string[];
+  lines: DeclarationLine[];
+  invoice_ids: string[];
 };
 
 export function euros(cents: number): string {

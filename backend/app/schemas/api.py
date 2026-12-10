@@ -114,6 +114,7 @@ class InvoiceOut(BaseModel):
     status: str
     locked: bool
     duplicate_suspect: bool
+    regularization_needed: bool = False
     field_confidences: dict[str, Any]
     vat_lines: list[VatLineOut]
     notes: Optional[str]
