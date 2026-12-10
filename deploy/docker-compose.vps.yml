@@ -1,0 +1,8 @@
+# Overlay VPS : n'expose que le port 8090 (80/443 déjà pris par nginx hôte).
+# Usage : docker compose -p tva-facile -f docker-compose.yml -f deploy/docker-compose.vps.yml up -d
+services:
+  web:
+    ports: !override
+      - "8090:80"
+    volumes:
+      - ./deploy/Caddyfile.port80:/etc/caddy/Caddyfile:ro
